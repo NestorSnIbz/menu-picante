@@ -8,6 +8,7 @@ pipeline:
     ci:
       codebase:
         connectorRef: repo_menu_picante
+        repoName: menu-picante
         build: <+input>
   variables:
     - name: imagen
