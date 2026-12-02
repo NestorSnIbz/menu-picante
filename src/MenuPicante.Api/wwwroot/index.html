@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menú Picante · pizarra del día</title>
+<style>
+:root{--pizarra:#1f2a24;--tiza:#f1ede2;--tiza-suave:#b9b6a8;--aji:#e0533a;--maiz:#f2c14e;--borde:#6b4f32}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#3a2c20;color:var(--tiza);font:17px/1.45 "Segoe Print","Comic Sans MS","Chalkboard SE",cursive;padding:24px}
+.pizarra{max-width:1000px;margin:0 auto;background:var(--pizarra);border:14px solid var(--borde);border-radius:6px;padding:28px 34px;box-shadow:0 12px 30px rgba(0,0,0,.45)}
+h1{margin:0;font-size:46px;color:var(--maiz);letter-spacing:1px}
+.sub{color:var(--tiza-suave);margin:0 0 18px}
+.fecha{display:flex;gap:10px;align-items:center;margin-bottom:18px;flex-wrap:wrap}
+input,button{font:inherit;color:var(--pizarra);background:var(--tiza);border:0;border-radius:4px;padding:6px 10px}
+button{cursor:pointer;background:var(--maiz)}
+button:disabled{opacity:.35;cursor:not-allowed}
+.columnas{display:grid;grid-template-columns:1.3fr 1fr;gap:34px}
+h2{font-size:22px;color:var(--aji);border-bottom:2px dashed var(--tiza-suave);padding-bottom:4px;margin:16px 0 8px}
+.plato{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px dotted rgba(241,237,226,.18)}
+.plato .nombre{flex:1}
+.plato .precio{color:var(--maiz);min-width:62px;text-align:right}
+.plato .quedan{font-size:13px;color:var(--tiza-suave);min-width:84px;text-align:right}
+.agotado .nombre{text-decoration:line-through;color:var(--tiza-suave)}
+.sello{font-size:12px;color:var(--aji);border:1px solid var(--aji);padding:0 6px;border-radius:3px;transform:rotate(-4deg)}
+.solo-carta{font-size:12px;color:var(--maiz)}
+.oferta{border:2px solid var(--maiz);padding:12px;border-radius:6px;margin-bottom:14px;color:var(--maiz)}
+ul{padding-left:18px;margin:6px 0}
+.total{font-size:34px;color:var(--maiz)}
+.error{color:var(--aji);min-height:24px}
+footer{max-width:1000px;margin:14px auto 0;font:12px ui-monospace,Consolas,monospace;color:var(--tiza-suave)}
+@media(max-width:760px){.columnas{grid-template-columns:1fr}h1{font-size:34px}}
+</style>
+</head>
+<body>
+<div class="pizarra">
+<h1>Menú Picante</h1>
+<p class="sub">Picantería tacneña · lo que queda en la olla, en tiempo real</p>
+<div class="fecha">
+<label for="fecha">Día:</label>
+<input id="fecha" type="date">
+<span id="dia"></span>
+</div>
+<div class="columnas">
+<div id="carta"></div>
+<div>
+<div class="oferta" id="oferta">Menú: entrada + segundo + chicha</div>
+<h2>Pedido de la mesa</h2>
+<ul id="pedido"><li>Toca + en la carta</li></ul>
+<div class="fecha"><button id="enviar" disabled>Mandar a cocina</button><button id="limpiar">Limpiar</button></div>
+<p class="error" id="error"></p>
+<div id="cobro"></div>
+</div>
+</div>
+</div>
+<footer id="pie">versión …</footer>
+<script>
+const $ = id => document.getElementById(id);
+const soles = n => "S/ " + Number(n).toFixed(2);
+const titulos = {Entrada: "Entradas", Segundo: "Segundos", Bebida: "Para tomar"};
+let menu = null;
+let pedido = {};
+
+async function llamar(url, cuerpo) {
+  const r = await fetch(url, cuerpo ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(cuerpo)} : {});
+  const datos = await r.json();
+  if (!r.ok) throw new Error(datos.error || "Pedido rechazado");
+  return datos;
+}
+
+async function cargar() {
+  menu = await llamar("/menu?fecha=" + $("fecha").value);
+  $("dia").textContent = menu.dia;
+  $("oferta").textContent = `Menú ${soles(menu.precioMenu)}: entrada + segundo + chicha. El picante va solo a la carta.`;
+  const grupos = Object.groupBy ? Object.groupBy(menu.platos, p => p.tipo) : menu.platos.reduce((a, p) => ((a[p.tipo] ??= []).push(p), a), {});
+  $("carta").innerHTML = Object.keys(titulos).map(tipo => `<h2>${titulos[tipo]}</h2>` + (grupos[tipo] || []).map(p => `
+    <div class="plato ${p.agotado ? "agotado" : ""}">
+      <span class="nombre">${p.nombre} ${p.entraEnMenu ? "" : '<span class="solo-carta">solo carta</span>'}</span>
+      ${p.agotado ? '<span class="sello">AGOTADO</span>' : `<span class="quedan">quedan ${p.porcionesDisponibles}</span>`}
+      <span class="precio">${soles(p.precioCarta)}</span>
+      <button data-plato="${p.codigo}" ${p.agotado ? "disabled" : ""}>+</button>
+    </div>`).join("")).join("");
+  document.querySelectorAll("[data-plato]").forEach(b => b.onclick = () => agregar(b.dataset.plato));
+}
+
+function agregar(codigo) {
+  pedido[codigo] = (pedido[codigo] || 0) + 1;
+  pintarPedido();
+}
+
+function pintarPedido() {
+  const lineas = Object.entries(pedido);
+  $("pedido").innerHTML = lineas.length
+    ? lineas.map(([c, n]) => `<li>${n} × ${menu.platos.find(p => p.codigo === c).nombre}</li>`).join("")
+    : "<li>Toca + en la carta</li>";
+  $("enviar").disabled = lineas.length === 0;
+}
+
+$("enviar").onclick = async () => {
+  $("error").textContent = "";
+  try {
+    const r = await llamar("/pedidos", {fecha: $("fecha").value, lineas: Object.entries(pedido).map(([plato, cantidad]) => ({plato, cantidad}))});
+    $("cobro").innerHTML = `<div>${r.cobro.menus} menú(s): ${soles(r.cobro.importeMenus)} · carta: ${soles(r.cobro.importeCarta)}</div><div class="total">${soles(r.cobro.total)}</div>`;
+    pedido = {};
+    pintarPedido();
+    await cargar();
+  } catch (e) { $("error").textContent = e.message; }
+};
+$("limpiar").onclick = () => { pedido = {}; pintarPedido(); $("cobro").innerHTML = ""; $("error").textContent = ""; };
+$("fecha").onchange = cargar;
+
+const hoy = new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+$("fecha").value = hoy;
+cargar();
+llamar("/salud").then(s => $("pie").textContent = "Menú Picante · versión " + s.version + " · probado en Harness CI, servido desde Koyeb");
+</script>
+</body>
+</html>

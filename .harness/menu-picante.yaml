@@ -1,0 +1,151 @@
+pipeline:
+  name: menu-picante
+  identifier: menu_picante
+  projectIdentifier: default_project
+  orgIdentifier: default
+  tags: {}
+  properties:
+    ci:
+      codebase:
+        connectorRef: repo_menu_picante
+        build: <+input>
+  variables:
+    - name: imagen
+      type: String
+      value: <+input>.default(nestorsnibz/menu-picante)
+    - name: servicioKoyeb
+      type: String
+      value: <+input>.default(menu-picante/api)
+    - name: urlPublica
+      type: String
+      value: <+input>
+    - name: coberturaMinima
+      type: String
+      value: "85"
+  stages:
+    - stage:
+        name: Pruebas y calidad
+        identifier: pruebas_y_calidad
+        type: CI
+        spec:
+          cloneCodebase: true
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Instalar NET 8
+                  identifier: instalar_net
+                  spec:
+                    shell: Bash
+                    command: |
+                      curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 8.0 --install-dir /harness/.dotnet
+                      /harness/.dotnet/dotnet --version
+              - step:
+                  type: Run
+                  name: Pruebas unitarias BDD y API
+                  identifier: pruebas
+                  spec:
+                    shell: Bash
+                    envVariables:
+                      DOTNET_ROOT: /harness/.dotnet
+                      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+                    command: |
+                      export PATH=/harness/.dotnet:$PATH
+                      dotnet test MenuPicante.sln \
+                        --logger "junit;LogFilePath=$PWD/resultados/junit/pruebas.xml" \
+                        --collect:"XPlat Code Coverage" \
+                        --results-directory resultados/cobertura
+                    reports:
+                      type: JUnit
+                      spec:
+                        paths:
+                          - resultados/junit/*.xml
+              - step:
+                  type: Run
+                  name: Umbral de cobertura
+                  identifier: umbral_cobertura
+                  spec:
+                    shell: Bash
+                    envVariables:
+                      DOTNET_ROOT: /harness/.dotnet
+                      MINIMO: <+pipeline.variables.coberturaMinima>
+                    command: |
+                      export PATH=/harness/.dotnet:/harness/.dotnet/tools:$PATH
+                      dotnet tool install --tool-path /harness/.dotnet/tools dotnet-reportgenerator-globaltool
+                      reportgenerator -reports:"resultados/cobertura/**/coverage.cobertura.xml" -targetdir:resultados/reporte -reporttypes:"TextSummary;Html"
+                      cat resultados/reporte/Summary.txt
+                      LINEAS=$(grep "Line coverage" resultados/reporte/Summary.txt | grep -oE "[0-9]+(\.[0-9]+)?")
+                      echo "Cobertura de lineas: $LINEAS % (minimo $MINIMO %)"
+                      awk -v l="$LINEAS" -v m="$MINIMO" 'BEGIN { exit (l + 0 >= m + 0) ? 0 : 1 }' || { echo "La cobertura no alcanza el umbral"; exit 1; }
+                      COBERTURA=$LINEAS
+                    outputVariables:
+                      - name: COBERTURA
+              - step:
+                  type: BuildAndPushDockerRegistry
+                  name: Construir y publicar imagen
+                  identifier: imagen_docker
+                  spec:
+                    connectorRef: dockerhub
+                    repo: <+pipeline.variables.imagen>
+                    tags:
+                      - <+pipeline.sequenceId>
+                      - latest
+                    buildArgs:
+                      APP_VERSION: build-<+pipeline.sequenceId>
+    - stage:
+        name: Despliegue en Koyeb
+        identifier: despliegue_koyeb
+        type: CI
+        spec:
+          cloneCodebase: false
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Actualizar servicio
+                  identifier: actualizar_servicio
+                  spec:
+                    shell: Bash
+                    envVariables:
+                      KOYEB_TOKEN: <+secrets.getValue("koyeb_token")>
+                      IMAGEN: docker.io/<+pipeline.variables.imagen>:<+pipeline.sequenceId>
+                      SERVICIO: <+pipeline.variables.servicioKoyeb>
+                    command: |
+                      curl -fsSL https://raw.githubusercontent.com/koyeb/koyeb-cli/master/install.sh | sh
+                      export PATH=$HOME/.koyeb/bin:$PATH
+                      koyeb services update "$SERVICIO" --docker "$IMAGEN" --token "$KOYEB_TOKEN"
+              - step:
+                  type: Run
+                  name: Prueba de humo en produccion
+                  identifier: prueba_humo
+                  timeout: 10m
+                  spec:
+                    shell: Bash
+                    envVariables:
+                      URL: <+pipeline.variables.urlPublica>
+                      ESPERADA: build-<+pipeline.sequenceId>
+                    command: |
+                      for intento in $(seq 1 40); do
+                        RESPUESTA=$(curl -fsS "$URL/salud" || true)
+                        echo "Intento $intento: $RESPUESTA"
+                        if echo "$RESPUESTA" | grep -q "\"$ESPERADA\""; then
+                          curl -fsS "$URL/menu?fecha=2026-12-05" | grep -q '"codigo":"picante"'
+                          echo "Version $ESPERADA publicada y sirviendo la carta en $URL"
+                          exit 0
+                        fi
+                        sleep 15
+                      done
+                      echo "La version $ESPERADA no llego a produccion"
+                      exit 1

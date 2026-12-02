@@ -1,0 +1,8 @@
+bin/
+obj/
+resultados/
+coverage/
+*.user
+.vs/
+*.feature.cs
+.dotnet/
