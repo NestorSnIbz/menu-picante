@@ -49,9 +49,10 @@ umbral-cobertura:
   image: alpine:3.20
   needs: [pruebas]
   script:
-    - LINEAS=$(grep "Line coverage" resultados/reporte/Summary.txt | grep -oE "[0-9]+(\.[0-9]+)?")
-    - echo "Cobertura de lineas $LINEAS % (minimo $COBERTURA_MINIMA %)"
-    - awk -v l="$LINEAS" -v m="$COBERTURA_MINIMA" 'BEGIN { exit (l + 0 >= m + 0) ? 0 : 1 }'
+    - |
+      LINEAS=$(grep "Line coverage" resultados/reporte/Summary.txt | grep -oE "[0-9]+(\.[0-9]+)?")
+      echo "Cobertura de lineas $LINEAS % (minimo $COBERTURA_MINIMA %)"
+      awk -v l="$LINEAS" -v m="$COBERTURA_MINIMA" 'BEGIN { exit (l + 0 >= m + 0) ? 0 : 1 }'
 
 pages:
   stage: calidad
