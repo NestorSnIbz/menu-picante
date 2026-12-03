@@ -9,7 +9,7 @@ Reglas de negocio:
 - **Picante a la tacneña:** solo sábados y domingos, con un máximo de 20 porciones por día, y no entra al menú.
 - **Menú del día:** entrada + segundo a S/ 15, con chicha morada incluida. Lo que no forma pareja se cobra a precio de carta.
 
-El proyecto es un caso práctico de automatización de pruebas con **Harness CI** y despliegue continuo en **Koyeb**.
+El proyecto es un caso práctico de automatización de pruebas con **GitLab CI/CD** y despliegue continuo en **Render**.
 
 ## Estructura
 
@@ -18,7 +18,8 @@ El proyecto es un caso práctico de automatización de pruebas con **Harness CI*
 | `src/MenuPicante.Dominio` | `Cocina`, `Caja`, `Plato`, `Insumo` y la carta tacneña |
 | `src/MenuPicante.Api` | API mínima ASP.NET Core 8 y pizarra web (`wwwroot`) |
 | `tests/MenuPicante.Pruebas` | Pruebas unitarias (xUnit), escenarios BDD en español (Reqnroll) y pruebas de la API |
-| `.harness/menu-picante.yaml` | Pipeline de Harness: pruebas, umbral de cobertura, imagen Docker, despliegue y prueba de humo |
+| `.gitlab-ci.yml` | Pipeline de GitLab: pruebas, umbral de cobertura, reporte en GitLab Pages, despliegue en Render y prueba de humo |
+| `Dockerfile` | Imagen que Render construye y publica |
 
 ## Ejecutar en local
 
@@ -29,8 +30,15 @@ dotnet run --project src/MenuPicante.Api
 
 ## Pipeline
 
-1. **Pruebas y calidad** (Harness Cloud): ejecuta 42 pruebas, publica el reporte JUnit en la pestaña *Tests*, exige al menos 85 % de cobertura de líneas y publica la imagen en Docker Hub.
-2. **Despliegue en Koyeb**: actualiza el servicio con la imagen nueva y consulta `/salud` hasta ver la versión `build-<número>` en producción, y después comprueba que `/menu` sirve la carta.
+| Etapa | Job | Qué hace |
+|---|---|---|
+| pruebas | `pruebas` | Ejecuta 42 pruebas, publica el reporte JUnit en la pestaña *Tests* y el porcentaje de cobertura del pipeline |
+| calidad | `umbral-cobertura` | Falla si la cobertura de líneas baja del 85 % |
+| calidad | `pages` | Publica el reporte HTML de cobertura en GitLab Pages |
+| despliegue | `desplegar-render` | Llama al Deploy Hook de Render (solo en `main`) |
+| humo | `prueba-de-humo` | Consulta `/salud` hasta ver el commit recién subido y comprueba que `/menu` sirve la carta |
+
+Variable necesaria en *Settings → CI/CD → Variables*: `RENDER_DEPLOY_HOOK` (enmascarada).
 
 ## Endpoints
 

@@ -3,6 +3,8 @@ using MenuPicante.Api;
 using MenuPicante.Dominio;
 
 var builder = WebApplication.CreateBuilder(args);
+if (Environment.GetEnvironmentVariable("PORT") is { Length: > 0 } puerto)
+    builder.WebHost.UseUrls($"http://+:{puerto}");
 builder.Services.AddSingleton(_ => CartaTacnena.NuevaCocina());
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
@@ -29,7 +31,9 @@ var hoyEnTacna = () => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-5));
 app.MapGet("/salud", () => Results.Ok(new
 {
     estado = "ok",
-    version = Environment.GetEnvironmentVariable("APP_VERSION") ?? "local"
+    version = Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT") is { Length: >= 8 } commit
+        ? commit[..8]
+        : Environment.GetEnvironmentVariable("APP_VERSION") ?? "local"
 }));
 
 app.MapGet("/menu", (DateOnly? fecha, Cocina cocina) =>

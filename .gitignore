@@ -6,3 +6,6 @@ coverage/
 .vs/
 *.feature.cs
 .dotnet/
+.herramientas/
+.nuget/
+public/

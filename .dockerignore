@@ -3,7 +3,10 @@ obj/
 **/bin/
 **/obj/
 .git/
-.harness/
 tests/
 resultados/
 .dotnet/
+.herramientas/
+.nuget/
+public/
+.gitlab-ci.yml

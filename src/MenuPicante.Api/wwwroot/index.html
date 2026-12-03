@@ -112,7 +112,7 @@ $("fecha").onchange = cargar;
 const hoy = new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
 $("fecha").value = hoy;
 cargar();
-llamar("/salud").then(s => $("pie").textContent = "Menú Picante · versión " + s.version + " · probado en Harness CI, servido desde Koyeb");
+llamar("/salud").then(s => $("pie").textContent = "Menú Picante · versión " + s.version + " · probado en GitLab CI, servido desde Render");
 </script>
 </body>
 </html>
